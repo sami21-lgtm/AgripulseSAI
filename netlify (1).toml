@@ -1,0 +1,16 @@
+# Netlify settings for AgriPulse AI
+[build]
+  publish = "."
+  functions = "netlify/functions"
+
+# the app calls /api/ai
+[[redirects]]
+  from = "/api/ai"
+  to = "/.netlify/functions/ai"
+  status = 200
+
+# make sure the browser is allowed to use the microphone on your site
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Permissions-Policy = "microphone=(self), camera=(self)"
