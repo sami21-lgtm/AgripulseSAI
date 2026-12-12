@@ -3,7 +3,7 @@
 A Bangla farming assistant for Bangladesh: crop disease help, weather, market info, and a voice assistant
 that listens to the farmer (Bangla) and answers by voice.
 
-Live site: https://willowy-eclair-6c64ae.netlify.app
+Live site: https://chimerical-faloodeh-36958d.netlify.app/?fbclid=IwY2xjawWKWX1leHRuA2FlbQIxMABwZG9mBWJyaWQRMXpKenZBTjlhZHRjTWZDU2tzcnRjBmFwcF9pZBAyMjIwMzkxNzg4MjAwODkyAAEfywU3w6WrvD6sOqs7G68QO6LfAUYk1U206SwpXD6duAgkmMEWnLZs4PfgcUc_aem_nH6Mw2OHz2q5L2gMe-lKCg#home
 
 ## What is in this repo
 
