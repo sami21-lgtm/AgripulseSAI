@@ -1031,14 +1031,13 @@ async function onMic() {
     } else if (SR) {
       const r = new SR(); r.lang = "bn-BD"; r.interimResults = false;
       r.onresult = e => { const s = e.results[0][0].transcript; $("#q").value = ($("#q").value + " " + s).trim(); micInfo(t("mic_heard") + ": " + s); };
-      r.onerror = ev => micInfo(ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed") ? "মাইক্রোফোনের অনুমতি দিন (ঠিকানার পাশের তালা চিহ্ন থেকে)।" : ev && ev.error === "network" ? "ভয়েস শনাক্তকরণে ইন্টারনেট লাগে।" : t("mic_none"));
+      r.onerror = () => micInfo(t("mic_none"));
       r.onend = () => { rec = null; btn.classList.remove("rec"); $("#micTxt").textContent = t("d_mic"); };
       r.start(); rec = r; btn.classList.add("rec"); $("#micTxt").textContent = t("mic_stop");
     } else micInfo(t("mic_none"));
   } catch { rec = null; micInfo(t("mic_none")); }
 }
 function speak(text) {
-  if (window.__apSpeak && document.documentElement.lang !== "en") { try { return window.__apSpeak(text); } catch {} }
   try {
     const u = new SpeechSynthesisUtterance(text); u.lang = "bn-BD";
     const v = speechSynthesis.getVoices().find(v => v.lang.toLowerCase().startsWith("bn"));
@@ -1723,9 +1722,8 @@ async function initAuth() {
 }
 
 function init() {
-  /* theme is applied by the v8 theme system (ap_theme10) */
+  const saved = store.get("ap_theme"); if (saved) setTheme(saved);
   $("#themeBtn").onclick = () => {
-    if (window.__apToggleTheme) { window.__apToggleTheme(); return; }
     const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
     const next = dark ? "light" : "dark"; setTheme(next); store.set("ap_theme", next);
   };
@@ -2279,12 +2277,7 @@ const wxFacts=j=>{const c=j.current,d=j.daily,rain8=d.precipitation_sum.reduce((
 const CTX={crop:null};
 const DEF_CHIPS=["ঢাকার আবহাওয়া কেমন?","কৃষি অফিসারের নম্বর কী?","কৃষি অফিস কখন খোলা থাকে?","আলুর দাম কত?","ধানের পাতায় দাগ পড়েছে"];
 const SAFE="কীটনাশক ব্যবহারের আগে লেবেল পড়ুন ও উপজেলা কৃষি কর্মকর্তার পরামর্শ নিন।";
-async function brain(raw){
- const A=window.__AIB;if(A&&A.ready)await A.ready;
- if(A&&A.on){try{const c=window.__AI15&&window.__AI15.context?await window.__AI15.context(raw):"";const t=await A.chat(raw,c);if(t)return{text:t,links:[],chips:DEF_CHIPS}}catch(e){console.warn("AIB",e)}}
- if(window.__AI15&&window.__AI15.on()){try{const r=await window.__AI15.ask(raw,brain0,DEF_CHIPS);if(r)return r}catch(e){console.warn("AI15",e)}}
- for(const k of["__AGR22","__AGR"]){if(window[k]){try{const q=window[k].local(raw);if(q)return q}catch(e){console.warn(k,e)}}}
- return brain0(raw)}
+async function brain(raw){if(window.__AGR22){try{const q=window.__AGR22.local(raw);if(q)return q}catch(e){console.warn("AGR22",e)}}if(window.__AGR){try{const q=window.__AGR.local(raw);if(q)return q}catch(e){console.warn("AGR",e)}}if(window.__AIB&&window.__AIB.on){try{const t=await window.__AIB.chat(raw);if(t)return{text:t,links:[],chips:DEF_CHIPS}}catch(e){console.warn("AIB",e)}}if(window.__AI15&&window.__AI15.on()){try{const r=await window.__AI15.ask(raw,brain0,DEF_CHIPS);if(r)return r}catch(e){console.warn("AI15",e)}}return brain0(raw)}
 async function brain0(raw){
  const s=norm(raw);if(!s)return{text:"কিছু লিখুন বা মাইক চেপে বলুন।",chips:DEF_CHIPS};
  const sc={};for(const k in INTENTS)sc[k]=hasAny(s,INTENTS[k]);if(FERT_WORD.test(s))sc.fert+=1.6;
@@ -2361,87 +2354,27 @@ async function brain0(raw){
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition,TTS="speechSynthesis"in window;
 let rec=null,listening=false,speaking=false,voices=[],convo=lsGet("ap_vx_convo",false),autoSpeak=lsGet("ap_vx_speak",true),rate=+lsGet("ap_vx_rate",0.9)||0.9,speakQ=0;
 const pickVoice=()=>{voices=TTS?speechSynthesis.getVoices():[];return voices.find(v=>/^bn[-_]BD/i.test(v.lang))||voices.find(v=>/^bn[-_]IN/i.test(v.lang))||voices.find(v=>/^bn/i.test(v.lang))||null};
-if(TTS){speechSynthesis.onvoiceschanged=()=>{pickVoice();checkVoice()};
- /* Chrome loads voices lazily: ask now and keep asking for ~5s so the first tap already finds the Bangla voice */
- pickVoice();let vt=0;const vi=setInterval(()=>{pickVoice();if(voices.length||++vt>20){clearInterval(vi);try{checkVoice()}catch(e){}}},250)}
+if(TTS){speechSynthesis.onvoiceschanged=()=>{pickVoice();checkVoice()}}
 function clean(t){return String(window.__spk?window.__spk(t):t).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,"").replace(/৳/g," টাকা ").replace(/°C/g," ডিগ্রি সেলসিয়াস").replace(/%/g," শতাংশ").replace(/\bmm\b/gi," মিলিমিটার").replace(/\bkg\b/gi," কেজি").replace(/[→•·—–]/g,", ").replace(/\(|\)/g," ").replace(/\n+/g,"। ").replace(/\s+/g," ").replace(/।\s*।/g,"।").trim()}
 function chunks(t){const out=[];String(t).split(/(?<=[।?!.])\s+/).forEach(p=>{p=p.trim();while(p.length>170){let k=p.lastIndexOf(" ",170);if(k<60)k=170;out.push(p.slice(0,k));p=p.slice(k).trim()}if(p)out.push(p)});return out}
-const MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent),IOS=/iPhone|iPad|iPod/i.test(navigator.userAgent);
-const srv=()=>!!(window.__AIB&&window.__AIB.on&&window.__AIB.post);
-let actx=null,asrc=null,utt=null,wa=null;
-/* phones only allow sound after a tap, so unlock audio on every tap */
-function unlock(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;actx=actx||new C();if(actx.state!=="running")actx.resume()}catch(e){}}
-document.addEventListener("pointerdown",unlock,true);document.addEventListener("keydown",unlock,true);
-async function speakServer(text,after){
- stopSpeak();const id=speakQ,parts=[];speaking=true;refreshSpk();status("ভয়েস তৈরি হচ্ছে…");
- /* speak the whole answer: join sentences into pieces the voice server accepts */
- for(const c of chunks(clean(text))){const n=parts.length-1;if(n>=0&&(parts[n]+" "+c).length<=850)parts[n]+=" "+c;else parts.push(c)}
- let i=0;
- try{for(;i<parts.length;i++){const j=await window.__AIB.post({kind:"tts",text:parts[i]});if(id!==speakQ)return;
-  unlock();await actx.resume();if(actx.state!=="running")throw new Error("audio locked");
-  const bin=atob(j.audio),u=new Uint8Array(bin.length);for(let k=0;k<bin.length;k++)u[k]=bin.charCodeAt(k);
-  let buf;if(/L16|pcm/i.test(j.mime)){const rt=+((/rate=(\d+)/.exec(j.mime)||[])[1]||24000),n=u.length>>1,dv=new DataView(u.buffer);buf=actx.createBuffer(1,n,rt);const ch=buf.getChannelData(0);for(let k=0;k<n;k++)ch[k]=dv.getInt16(k*2,true)/32768}
-  else buf=await actx.decodeAudioData(u.buffer);
-  if(id!==speakQ)return;status("");
-  await new Promise(done=>{asrc=actx.createBufferSource();asrc.buffer=buf;asrc.connect(actx.destination);asrc.onended=done;asrc.start()});
-  if(id!==speakQ)return}
-  asrc=null;speaking=false;refreshSpk();after&&after()}
- catch(e){console.warn("server voice",e);if(id===speakQ){status("");speak0(parts.slice(i).join(" "),after)}}}
-function stopSpeak(){try{asrc&&asrc.stop()}catch(e){}asrc=null;try{wa&&wa.pause()}catch(e){}wa=null;window.__AI15&&window.__AI15.stop();speakQ++;speaking=false;try{TTS&&speechSynthesis.cancel()}catch{};refreshSpk()}
-function speak(text,after){if(srv()&&(MOBILE||!pickVoice())){speakServer(text,after);return}if(window.__AI15&&window.__AI15.tts()){window.__AI15.speakAI(clean(text),after,()=>speak0(text,after));return}speak0(text,after)}
-/* online Bangla voice (used only when the device has no Bangla voice or the device voice fails) */
-function speakWeb(text,after){
- stopSpeak();const id=speakQ,parts=chunks(clean(text)).filter(Boolean);let i=0;speaking=true;refreshSpk();
- const fail=()=>{if(id!==speakQ)return;wa=null;speaking=false;refreshSpk();status("এই ডিভাইসে বাংলা ভয়েস চালু হয়নি। ইন্টারনেট চালু আছে কিনা দেখুন, অথবা ফোনের Settings → Text-to-speech-এ Google বাংলা ভয়েস ইনস্টল করুন। লিখিত উত্তর দেখুন।");after&&after()};
- const next=()=>{if(id!==speakQ)return;if(i>=parts.length){wa=null;speaking=false;refreshSpk();after&&after();return}
-  const a=wa=new Audio("https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=bn&q="+encodeURIComponent(parts[i++]));
-  a.onended=next;a.onerror=fail;try{const p=a.play();if(p&&p.catch)p.catch(fail)}catch(e){fail()}};
- next()}
+function stopSpeak(){window.__AI15&&window.__AI15.stop();speakQ++;speaking=false;try{TTS&&speechSynthesis.cancel()}catch{};refreshSpk()}
+function speak(text,after){if(window.__AI15&&window.__AI15.tts()){window.__AI15.speakAI(clean(text).slice(0,900),after,()=>speak0(text,after));return}speak0(text,after)}
 function speak0(text,after){
- if(!TTS){speakWeb(text,after);return}
- stopSpeak();const id=speakQ,list=chunks(clean(text)),v=pickVoice();let i=0,started=false;
- if(!v){speakWeb(text,after);return}
- speaking=true;refreshSpk();
+ if(!TTS){after&&after();return}
+ stopSpeak();const id=speakQ,list=chunks(clean(text).slice(0,900)),v=pickVoice();let i=0;speaking=true;refreshSpk();
  const next=()=>{if(id!==speakQ)return;if(i>=list.length){speaking=false;refreshSpk();after&&after();return}
-  const u=utt=new SpeechSynthesisUtterance(list[i++]);u.lang=v.lang.replace("_","-");u.voice=v;u.rate=rate;u.pitch=1;u.volume=1;
-  u.onstart=()=>{started=true};u.onend=next;
-  u.onerror=ev=>{if(id!==speakQ)return;const er=ev&&ev.error;if(er==="canceled"||er==="interrupted")return;speakWeb(list.slice(i-1).join(" "),after)};
-  try{speechSynthesis.speak(u);try{speechSynthesis.resume()}catch(e){}}catch(e){console.warn(e);speakWeb(list.slice(i-1).join(" "),after)}};
- /* if the device voice never starts (voice listed but not installed / muted engine) switch to the online voice */
- setTimeout(()=>{if(id===speakQ&&!started&&speaking){try{speechSynthesis.cancel()}catch(e){}speakWeb(text,after)}},5000);
- setTimeout(next,250)}
+  const u=new SpeechSynthesisUtterance(list[i++]);u.lang=v?v.lang:"bn-BD";if(v)u.voice=v;u.rate=rate;u.pitch=1;u.onend=next;u.onerror=()=>{if(id===speakQ){speaking=false;refreshSpk()}};try{speechSynthesis.speak(u)}catch(e){console.warn(e);speaking=false;refreshSpk()}};
+ setTimeout(next,60)}
 function refreshSpk(){const b=$("#vxStop");if(b)b.hidden=!speaking}
-function checkVoice(){const b=$("#vxBn");if(!b)return;if(!TTS){b.textContent="এই ব্রাউজারে উত্তর বলে শোনানো সমর্থিত নয়। লিখিত উত্তর দেখুন।";b.classList.add("on");return}b.classList.toggle("on",panelOn&&!srv()&&!pickVoice()&&!lsGet("ap_vx_nobn_ok",false))}
-let mrec=null,micBusy=false;
-async function serverListen(){
- if(mrec){try{mrec.stop()}catch(e){}return}
- if(micBusy)return;micBusy=true;stopSpeak();let st;
- try{if(!window.MediaRecorder)throw 0;st=await navigator.mediaDevices.getUserMedia({audio:true})}
- catch(e){micBusy=false;status("মাইক চালু হয়নি। ব্রাউজারে মাইক্রোফোনের অনুমতি দিন।");return}
- const chunks=[],mr=new MediaRecorder(st);mrec=mr;micBusy=false;setMic(true);status("শুনছি… বলা শেষ হলে আবার মাইক চাপুন");
- const to=setTimeout(()=>{try{mr.stop()}catch(e){}},15000);
- mr.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
- mr.onstop=async()=>{clearTimeout(to);st.getTracks().forEach(t=>t.stop());mrec=null;setMic(false);if(!panelOn)return;
-  const blob=new Blob(chunks,{type:mr.mimeType||"audio/webm"});if(blob.size<1500){status("কিছু শুনতে পাইনি, আবার বলুন।");return}
-  status("বুঝে নিচ্ছি…");
-  try{const data=await new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(String(f.result).split(",")[1]);f.onerror=rej;f.readAsDataURL(blob)});
-   const j=await window.__AIB.post({kind:"stt",audio:data,mime:blob.type});status("");if(j.text)ask(j.text,true);else status("বুঝতে পারিনি, আবার বলুন।")}
-  catch(e){console.warn(e);status("ভয়েস বুঝতে সমস্যা হয়েছে, আবার চেষ্টা করুন বা লিখুন।")}};
- mr.start()}
-let srBad=false;
+function checkVoice(){const b=$("#vxBn");if(!b)return;if(!TTS){b.textContent="এই ব্রাউজারে উত্তর বলে শোনানো সমর্থিত নয়। লিখিত উত্তর দেখুন।";b.classList.add("on");return}b.classList.toggle("on",panelOn&&!pickVoice()&&!lsGet("ap_vx_nobn_ok",false))}
 function startListen(){
- unlock();
- if(srv()&&(!SR||IOS||srBad)){serverListen();return}
  if(!SR&&window.__AI15&&window.__AI15.on()){window.__AI15.listen({status,setMic,ask});return}
  if(!SR){status("এই ব্রাউজারে বাংলা ভয়েস ইনপুট নেই। Chrome বা Edge ব্যবহার করুন, অথবা লিখে জিজ্ঞাসা করুন।");return}
  if(listening){try{rec&&rec.stop()}catch{};return}
- stopSpeak();const inp0=$("#vxIn");if(inp0)inp0.value="";const r=new SR();r.lang="bn-BD";r.interimResults=true;r.continuous=false;r.maxAlternatives=1;let fin="",got=false;
+ stopSpeak();const r=new SR();r.lang="bn-BD";r.interimResults=true;r.continuous=false;r.maxAlternatives=1;let fin="",got=false;
  r.onstart=()=>{listening=true;setMic(true);status("শুনছি… বলুন")};
- r.onresult=e=>{let all="";for(let i=0;i<e.results.length;i++){const p=e.results[i][0].transcript.trim();if(!p)continue;
-   /* Android Chrome repeats the growing sentence in each result: keep only the longest */
-   all=all&&p.startsWith(all)?p:(all+" "+p).trim()}
-  fin=all;got=!!all;const inp=$("#vxIn");if(inp)inp.value=all};
- r.onerror=e=>{const m={"not-allowed":"মাইক্রোফোনের অনুমতি দিন (ঠিকানার পাশের তালা চিহ্ন থেকে)।","service-not-allowed":"মাইক্রোফোনের অনুমতি দিন।","no-speech":"কিছু শুনতে পাইনি, আবার বলুন।","network":"ভয়েস শনাক্তকরণে ইন্টারনেট লাগে। সংযোগ দেখুন।","audio-capture":"মাইক্রোফোন পাওয়া যায়নি।","language-not-supported":"এই ব্রাউজারে বাংলা ভয়েস ইনপুট চলছে না।"};if(srv()&&["network","service-not-allowed","language-not-supported"].includes(e.error)){srBad=true;status("মাইক বোতাম আবার চাপুন।");return}status(m[e.error]||"শুনতে সমস্যা হয়েছে, আবার চেষ্টা করুন।")};
+ r.onresult=e=>{let tmp="";for(let i=e.resultIndex;i<e.results.length;i++){const x=e.results[i];if(x.isFinal)fin+=x[0].transcript;else tmp+=x[0].transcript}got=true;const inp=$("#vxIn");if(inp)inp.value=(fin+tmp).trim()};
+ r.onerror=e=>{const m={"not-allowed":"মাইক্রোফোনের অনুমতি দিন (ঠিকানার পাশের তালা চিহ্ন থেকে)।","service-not-allowed":"মাইক্রোফোনের অনুমতি দিন।","no-speech":"কিছু শুনতে পাইনি, আবার বলুন।","network":"ভয়েস শনাক্তকরণে ইন্টারনেট লাগে। সংযোগ দেখুন।","audio-capture":"মাইক্রোফোন পাওয়া যায়নি।","language-not-supported":"এই ব্রাউজারে বাংলা ভয়েস ইনপুট চলছে না।"};status(m[e.error]||"শুনতে সমস্যা হয়েছে, আবার চেষ্টা করুন।")};
  r.onend=()=>{listening=false;setMic(false);rec=null;const t=(fin||($("#vxIn")||{}).value||"").trim();if(t&&got){status("");ask(t,true)}};
  try{r.start();rec=r}catch{status("মাইক চালু করা যায়নি, আবার চেষ্টা করুন।")}}
 const setMic=on=>{const b=$("#vxMic");if(!b)return;b.classList.toggle("rec",on);b.innerHTML=on?IC.stop:IC.mic;b.setAttribute("aria-label",on?"শোনা বন্ধ করুন":"কথা বলুন")};
@@ -2467,7 +2400,7 @@ function openPanel(q,mic){
  if(!chat.length){chat.push({r:"a",t:"আসসালামু আলাইকুম! আমি আপনার কৃষি সহকারী। মাইকের বোতামে চেপে বাংলায় বলুন, অথবা লিখে জিজ্ঞাসা করুন। আমি উত্তর বাংলায় বলেও শোনাব।",chips:DEF_CHIPS})}
  paint();checkVoice();setTimeout(checkVoice,900);
  if(q){ask(q,false)}else if(mic){setTimeout(startListen,250)}else{setTimeout(()=>{const i=$("#vxIn");i&&i.focus()},50)}}
-function closePanel(){const p=$("#vx-panel");p&&p.classList.remove("on");panelOn=false;stopSpeak();try{rec&&rec.stop()}catch{};try{mrec&&mrec.stop()}catch{};const f=$("#vx-fab");if(f)f.hidden=false}
+function closePanel(){const p=$("#vx-panel");p&&p.classList.remove("on");panelOn=false;stopSpeak();try{rec&&rec.stop()}catch{};const f=$("#vx-fab");if(f)f.hidden=false}
 function build(){
  if($("#vx-panel"))return;
  const w=document.createElement("div");w.id="vx-panel";w.setAttribute("role","dialog");w.setAttribute("aria-label","কৃষি সহকারী");
@@ -2512,7 +2445,6 @@ new MutationObserver(run).observe(document.body,{childList:true,subtree:true});
 addEventListener("hashchange",()=>setTimeout(run,0));
 run();
 window.AgriVoice={brain,ask,open:openPanel,norm,findCrops};
-window.__apSpeak=(t,after)=>{speak(t,after);return !!pickVoice()||navigator.onLine!==false};window.__apStopSpeak=stopSpeak;
 })();
 </script>
 <style id="v8-style">
@@ -2842,8 +2774,6 @@ function applyFont(){const f=lsGet("ap_font19",{bn:"Anek Bangla",en:"Plus Jakart
 function applyTheme(){const m=lsGet("ap_theme10","light"),dark=m==="dark"||(m==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches);H.classList.toggle("th-dark",dark);H.dataset.theme=dark?"dark":"light"}
 matchMedia("(prefers-color-scheme: dark)").addEventListener&&matchMedia("(prefers-color-scheme: dark)").addEventListener("change",applyTheme);
 applyTheme();applyFont();
-window.__apToggleTheme=()=>{const dark=H.classList.contains("th-dark");lsSet("ap_theme10",dark?"light":"dark");applyTheme();try{refreshChrome()}catch(e){}document.querySelectorAll("#authTheme,#themeBtn").forEach(b=>{b.dataset.mode=dark?"light":"dark";b.title=dark?"Light":"Dark";b.innerHTML=dark?'<svg class="i"><use href="#i-sun"/></svg>':'<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'});return !dark};
-try{const d=H.classList.contains("th-dark");if(d)document.querySelectorAll("#authTheme,#themeBtn").forEach(b=>{b.innerHTML='<svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>'})}catch(e){}
 
 /* ===== login (unchanged look, now uses the clean rice photo) ===== */
 const FB='<svg width="22" height="22" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#1877F2"/><path fill="#fff" d="M13.4 19v-6.2h2.1l.3-2.5h-2.4V8.7c0-.7.2-1.2 1.2-1.2h1.3V5.3c-.2 0-1-.1-1.9-.1-1.9 0-3.2 1.2-3.2 3.3v1.8H8.7v2.5h2.1V19z"/></svg>';
@@ -4465,13 +4395,13 @@ function aiMount(){const w=$("#wz14");if(!w)return;if($("#ai14"))return;const ha
  a.innerHTML=`<summary>${ic("u-diag")}<span><b>${T("ছবি-AI (ঐচ্ছিক)","Photo AI (optional)")}</b><small>${has?T("চালু আছে ","Enabled "):T("ছবি থেকে সরাসরি রোগ চিনতে","Identify directly from a photo")}</small></span></summary>
  <p>${T("আপনার নিজের Google Gemini API কী দিলে ছবি আপলোড করলে AI সরাসরি দেখে রোগ চিনবে। কী শুধু এই ডিভাইসে থাকে। ছবি Google-এ পাঠানো হয়।","Add your own Google Gemini API key and the AI will inspect uploaded photos. The key stays on this device; the photo is sent to Google.")}</p>
  <label class="f"><span>API key</span><input type="password" id="gk14" autocomplete="off" value="${esc(ls(GK)||"")}" placeholder="AIza…"></label>
- <label class="f"><span>${T("মডেল","Model")}</span><input type="text" id="gm14" value="${esc(ls(GM)||"gemini-3.5-flash-lite")}"></label>
+ <label class="f"><span>${T("মডেল","Model")}</span><input type="text" id="gm14" value="${esc(ls(GM)||"gemini-2.5-flash")}"></label>
  <div class="row"><button type="button" class="btn sm" id="gs14">${T("সংরক্ষণ","Save")}</button><button type="button" class="btn alt sm" id="gd14">${T("মুছুন","Remove")}</button></div>`;
  w.appendChild(a);
  $("#gs14").onclick=()=>{ls(GK,$("#gk14").value.trim()||null);ls(GM,$("#gm14").value.trim()||null);w.__lk="";mountWz();$("#ai14").open=true};
  $("#gd14").onclick=()=>{ls(GK,null);w.__lk="";mountWz()}}
 function shrink(file){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const m=1280,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",.85).split(",")[1])};im.onerror=rej;im.src=URL.createObjectURL(file)})}
-async function gemini(file){const key=gkey(),model=ls(GM)||"gemini-3.5-flash-lite",b64=await shrink(file),list=KBL();
+async function gemini(file){const key=gkey(),model=ls(GM)||"gemini-2.5-flash",b64=await shrink(file),list=KBL();
  const prompt=`You are a plant pathologist for Bangladesh. Look at the crop photo and pick the single most likely problem from this list (ids), or "unknown". Return JSON only: {"disease_id":"<id or unknown>","confidence":0..1,"crop":"<crop seen>","reason_bn":"<one short Bangla sentence on what you see>","alternatives":["<id>","<id>"]}.\nList:\n`+list.map(d=>`${d.id} | ${d.crop.en} | ${d.name.en}`).join("\n");
  const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{parts:[{text:prompt},{inline_data:{mime_type:"image/jpeg",data:b64}}]}],generationConfig:{responseMimeType:"application/json",temperature:.2}})});
  const j=await r.json();if(!r.ok)throw new Error((j.error&&j.error.message)||r.status);
@@ -4510,7 +4440,7 @@ tick();
 const $=(s,r=document)=>r.querySelector(s),esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){}};
 const DEF={prov:"local",key:"",model:"",web:false,voice:"device",proxy:"",pprov:""};
-const MODELS={gemini:"gemini-3.5-flash-lite",openai:"gpt-4o-mini",anthropic:"claude-haiku-5-5"};
+const MODELS={gemini:"gemini-2.5-flash",openai:"gpt-4o-mini",anthropic:"claude-haiku-5-5"};
 const cfg=()=>{let c={};try{c=JSON.parse(ls("ap_ai15")||"{}")}catch(e){}c=Object.assign({},DEF,c);
  if(c.prov==="gemini"&&!c.key)c.key=ls("ap_gk14")||"";return c};
 const save=o=>{ls("ap_ai15",JSON.stringify(Object.assign(cfg(),o)))};
@@ -4540,7 +4470,7 @@ const SYS=`তুমি "আগ্রিপালস কৃষি সহকা�
 ২) নিচে "আসল তথ্য" ও "তথ্যভান্ডার" দেওয়া থাকলে সেগুলো থেকেই সংখ্যা ও তথ্য নাও। না থাকলে বা নিশ্চিত না হলে সৎভাবে বলো "এটা আমি নিশ্চিত জানি না" এবং উপজেলা কৃষি অফিস বা কৃষি কল সেন্টার ১৬১২৩-এ জিজ্ঞাসা করতে বলো। কখনো দাম, তারিখ, সংখ্যা বা ওষুধের নাম বানিয়ে বলবে না।
 ৩) রাসায়নিক কীটনাশক/ছত্রাকনাশকের মাত্রা বলবে না; শুধু উপাদানের নাম বলতে পারো এবং লেবেল পড়তে ও কৃষি কর্মকর্তার পরামর্শ নিতে বলো। আগে জৈব ও সহজ উপায় বলো।
 ৪) আজকের বাজারদর তোমার জানা নেই (লাইভ ডেটা নেই) — বললে বলো কৃষি বিপণন অধিদপ্তরের (DAM) সাইটে দেখতে।
-৫) ব্যবহারকারী ঠিক যা জিজ্ঞাসা করেছে তার সরাসরি উত্তর দাও। কৃষি তোমার বিশেষত্ব, তবে অন্য বিষয়ের প্রশ্নেরও উত্তর দাও।
+৫) কৃষির বাইরের প্রশ্নে বিনয়ের সাথে বলো তুমি শুধু কৃষি বিষয়ে সাহায্য করতে পারো।
 ৬) নিরাপত্তার বিষয়ে (বিষ, গবাদি পশুর অসুখ, জরুরি) সতর্ক করো ও বিশেষজ্ঞের কাছে যেতে বলো।`;
 const HIST=[];
 async function ask(raw,brain0,chips){
@@ -4556,7 +4486,7 @@ async function ask(raw,brain0,chips){
  HIST.push({r:"a",t:text});
  return{text,chips:(loc&&loc.chips&&loc.chips.length?loc.chips:chips),links:(loc&&loc.links)||[]}}
 async function call(c,system,hist){const m=mdl(c);
- if(c.prov==="gemini"){const b={systemInstruction:{parts:[{text:system}]},contents:hist.map(x=>({role:x.r==="u"?"user":"model",parts:[{text:x.t}]})),generationConfig:{temperature:.3,maxOutputTokens:2048}};if(c.web)b.tools=[{google_search:{}}];
+ if(c.prov==="gemini"){const b={systemInstruction:{parts:[{text:system}]},contents:hist.map(x=>({role:x.r==="u"?"user":"model",parts:[{text:x.t}]})),generationConfig:{temperature:.3,maxOutputTokens:900}};if(c.web)b.tools=[{google_search:{}}];
   const j=await J(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":c.key},body:JSON.stringify(b)});
   return((((j.candidates||[])[0]||{}).content||{}).parts||[]).map(p=>p.text||"").join("")}
  if(c.prov==="openai"){const j=await J("https://api.openai.com/v1/chat/completions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+c.key},body:JSON.stringify({model:m,temperature:.3,max_tokens:700,messages:[{role:"system",content:system}].concat(hist.map(x=>({role:x.r==="u"?"user":"assistant",content:x.t})))})});
@@ -4571,7 +4501,7 @@ let AC=null,cur=null,tok=0;
 function stop(){tok++;try{cur&&cur.stop&&cur.stop()}catch(e){}try{cur&&cur.pause&&cur.pause()}catch(e){}cur=null}
 function pcmToBuf(b64,rate=24000){const bin=atob(b64),n=bin.length>>1,AcC=window.AudioContext||window.webkitAudioContext;AC=AC||new AcC();const buf=AC.createBuffer(1,n,rate),ch=buf.getChannelData(0);for(let i=0;i<n;i++){let v=bin.charCodeAt(2*i)|(bin.charCodeAt(2*i+1)<<8);if(v>=32768)v-=65536;ch[i]=v/32768}return buf}
 async function fetchAudio(c,text){
- if(c.prov==="gemini"){const j=await J(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":c.key},body:JSON.stringify({contents:[{parts:[{text:"বাংলায় শান্ত, পরিষ্কার ও বন্ধুত্বপূর্ণ স্বরে পড়ো: "+text}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:"Kore"}}}}})},40000);
+ if(c.prov==="gemini"){const j=await J(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent`,{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":c.key},body:JSON.stringify({contents:[{parts:[{text:"বাংলায় শান্ত, পরিষ্কার ও বন্ধুত্বপূর্ণ স্বরে পড়ো: "+text}]}],generationConfig:{responseModalities:["AUDIO"],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:"Kore"}}}}})},40000);
   const p=(((j.candidates||[])[0]||{}).content||{}).parts||[];const d=p.find(x=>x.inlineData||x.inline_data);const id=d&&(d.inlineData||d.inline_data);if(!id)throw new Error("no audio");return{pcm:id.data}}
  if(c.prov==="openai"){const r=await fetch("https://api.openai.com/v1/audio/speech",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+c.key},body:JSON.stringify({model:"gpt-4o-mini-tts",voice:"alloy",input:text,instructions:"Speak Bengali (Bangla) clearly and warmly at a calm pace, like a friendly agriculture officer.",response_format:"mp3"})});if(!r.ok)throw new Error("tts "+r.status);return{blob:await r.blob()}}
  if(c.prov==="proxy"){const r=await fetch(c.proxy.replace(/\/+$/,"")+"/tts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({provider:c.pprov||undefined,text})});if(!r.ok)throw new Error("tts "+r.status);return{blob:await r.blob()}}
@@ -4620,7 +4550,7 @@ function ui(){const set=$("#vxSet");if(!set||$("#ai15",set))return;const c=cfg()
  g("a15t").onclick=async()=>{upd();const s=g("a15s");if(!on()){s.textContent="ইঞ্জিন ও কী দিন";return}s.textContent="পরীক্ষা হচ্ছে…";
   try{const t=await call(cfg(),"তুমি বাংলা কৃষি সহকারী। এক ছোট বাক্যে উত্তর দাও।",[{r:"u",t:"বলো: সংযোগ ঠিক আছে।"}]);s.textContent=" "+String(t).slice(0,60)}catch(e){s.textContent="✗ "+String(e.message).slice(0,90)}}}
 new MutationObserver(ui).observe(document.body,{childList:true,subtree:true});ui();
-window.__AI15={context:async q=>{const w=await weatherCtx(q);return[w&&"আবহাওয়া: "+w,kbCtx(q),window.__AGRTXT?window.__AGRTXT():""].filter(Boolean).join("\n\n")},on,tts,ask,speakAI,stop,listen,cfg,call};
+window.__AI15={on,tts,ask,speakAI,stop,listen,cfg,call};
 })();
 
 </script>
@@ -5759,16 +5689,14 @@ window.__AGR22={local,yellow,irrig:function(){const en=!/[ঀ-৿]/.test(documen
 </script><style id="fix22">.d12-cls{max-width:100%;box-sizing:border-box;overflow-x:auto!important;-webkit-overflow-scrolling:touch}.d12-cls button{padding:0 14px;font-size:14px}</style><script>(function(){
 if(window.__AIB)return;
 const C=window.AP_CONFIG=window.AP_CONFIG||{};
-const A=window.__AIB={on:false,url:"https://agripulse-ai5.sami242-35-744.workers.dev",hist:[]};
+const A=window.__AIB={on:false,url:C.api||"/api/ai",hist:[]};
 const lang=()=>document.documentElement.lang==="en"?"en":"bn";
 async function post(o){const c=new AbortController(),t=setTimeout(()=>c.abort(),45000);
  try{const r=await fetch(A.url,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(o),signal:c.signal});
   const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.error||("http_"+r.status));return j}finally{clearTimeout(t)}}
-A.post=post;
 A.diagnose=async(b64,text,list)=>(await post({kind:"diagnose",image:b64,mime:"image/jpeg",text:text||"",lang:lang(),
  diseases:list.map(d=>({id:d.id,name:((d.name&&(d.name.bn||d.name))||d.id)+" / "+((d.name&&d.name.en)||"")}))})).result;
-A.chat=async(text,context)=>{const j=await post({kind:"chat",text,context:context||"",lang:lang(),history:A.hist.slice(-6)});
- A.post=post;
+A.chat=async text=>{const j=await post({kind:"chat",text,lang:lang(),history:A.hist.slice(-6)});
  A.hist.push({role:"user",text},{role:"assistant",text:j.text});while(A.hist.length>10)A.hist.shift();
  return String(j.text||"").replace(/[*#`_>]+/g,"").trim()};
 function pill(){const set=()=>{let p=document.getElementById("aib23");const host=document.querySelector("#v-diagnose");if(!host)return;
@@ -5781,7 +5709,7 @@ async function probe(){if(!/^https?:/.test(location.protocol))return;
  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),5000);const r=await fetch(A.url,{signal:c.signal});clearTimeout(t);const j=await r.json();A.on=!!(j&&j.ai);}catch(e){A.on=false}
  upd();window.dispatchEvent(new Event("aib23"))}
 window.addEventListener("hashchange",()=>setTimeout(upd,200));
-A.ready=probe();
+setTimeout(probe,600);
 /* core flow: after a result, offer the next step (machine / spray booking, or ask an expert) */
 function cta(){const r=document.getElementById("result");if(!r||r.hidden||!r.innerText.trim()||r.querySelector(".cta23"))return;
  const d=document.createElement("div");d.className="cta23";
@@ -5850,15 +5778,4 @@ document.addEventListener("change",function(e){var t=e.target;if(!t||t.id!=="pfF
    else say("জায়গা শেষ — ছোট ছবি দিন / Storage full","#dc2626")};im.src=fr.result};
  fr.readAsDataURL(f);t.value=""},true);
 apply();window.addEventListener("storage",apply);
-})();</script><style id="vxfix27">
-.vx-msgs{min-height:0}.vx-h,.vx-in,.vx-chips,.vx-st{flex:none}
-.vx-set.on{max-height:38%;overflow-y:auto;flex:none}
-.vx-bn{flex:none;max-height:22%;overflow-y:auto}
-@media(max-width:860px){
- html body #vx-panel{top:0!important;bottom:auto!important;left:0!important;right:0!important;width:100%!important;height:100vh!important;height:100dvh!important;max-height:none!important;border-radius:0!important;border:0!important;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);background:#eef0e3;z-index:2147483000!important}
- html body #vx-panel .vx-h{gap:8px;padding:10px 12px}
- html body #vx-panel .vx-in{gap:8px;padding:8px 10px calc(10px + env(safe-area-inset-bottom,0px))}
- html body #vx-panel .vx-mic{width:52px;height:52px}
-}
-</style>
-</body></html>
+})();</script></body></html>
